@@ -16,7 +16,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract game ZIP
+      - name: Extract project
         run: |
           if [ -f Ascension_Godot4_Android_Project.zip ]; then
             mkdir -p /tmp/ascension
@@ -25,47 +25,41 @@ jobs:
             cp -a "$DIR"/. .
           fi
 
-      - name: Verify and install Android SDK
+      - name: Fix Godot home and templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mkdir -p "$HOME/.config/godot"
+
+          cp -a /root/.local/share/godot/export_templates/4.3.stable \
+            "$HOME/.local/share/godot/export_templates/"
+
+          cp -a /root/.config/godot/. "$HOME/.config/godot/"
+
+          echo "HOME=$HOME"
+          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
+
+      - name: Verify Android SDK
         run: |
           export ANDROID_HOME=/usr/lib/android-sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "JAVA_HOME=$JAVA_HOME" >> $GITHUB_ENV
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/cmdline-tools/bin/sdkmanager"
 
-          command -v sdkmanager
-          sdkmanager --sdk_root="$ANDROID_HOME" --licenses </dev/null || true
-          sdkmanager --sdk_root="$ANDROID_HOME" \
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "build-tools;33.0.2" \
             "platforms;android-33"
 
-          ls -la "$ANDROID_HOME/build-tools/33.0.2"
-
-      - name: Configure Godot
-        run: |
-          mkdir -p "$HOME/.config/godot"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<'EOF'
-          [gd_resource type="EditorSettings" format=3]
-          [resource]
-          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
-          export/android/android_sdk_path = "/usr/lib/android-sdk"
-          export/android/debug_keystore = "/root/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          export/android/force_system_user = false
-          export/android/shutdown_adb_on_exit = false
-          EOF
+          ls "$ANDROID_HOME/build-tools/33.0.2"
 
       - name: Import project
         run: godot --headless --editor --path . --quit
 
-      - name: Build APK
+      - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Ascension.apk
+          godot --headless --path . \
+            --export-debug "Android" build/Ascension.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
