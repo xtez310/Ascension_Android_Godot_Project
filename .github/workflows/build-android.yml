@@ -13,8 +13,7 @@ jobs:
       image: barichello/godot-ci:4.3
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Extract project
         run: |
@@ -25,32 +24,46 @@ jobs:
             cp -a "$DIR"/. .
           fi
 
-      - name: Fix Godot home and templates
-        run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates"
-          mkdir -p "$HOME/.config/godot"
-
-          cp -a /root/.local/share/godot/export_templates/4.3.stable \
-            "$HOME/.local/share/godot/export_templates/"
-
-          cp -a /root/.config/godot/. "$HOME/.config/godot/"
-
-          echo "HOME=$HOME"
-          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
-
-      - name: Verify Android SDK
+      - name: Configure Android SDK
         run: |
           export ANDROID_HOME=/usr/lib/android-sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
+          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/cmdline-tools/bin/sdkmanager"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "build-tools;33.0.2" \
-            "platforms;android-33"
+          echo "SDK contents:"
+          ls -la "$ANDROID_HOME"
+          echo "Build tools:"
+          ls -la "$ANDROID_HOME/build-tools"
 
-          ls "$ANDROID_HOME/build-tools/33.0.2"
+          test -f "$ANDROID_HOME/build-tools/33.0.2/apksigner"
+          test -f "$ANDROID_HOME/platform-tools/adb"
+
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+
+      - name: Verify templates
+        run: |
+          ls "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
 
       - name: Import project
         run: godot --headless --editor --path . --quit
