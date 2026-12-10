@@ -16,72 +16,47 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Android requirements
-        run: |
-          apt-get update
-          apt-get install -y openjdk-17-jdk unzip curl
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          export PATH="$JAVA_HOME/bin:$PATH"
-
-          SDKMANAGER=$(find / -type f -name sdkmanager 2>/dev/null | head -1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK manager not found"
-            exit 1
-          fi
-
-          SDK_ROOT=$(dirname "$(dirname "$(dirname "$SDKMANAGER")")")
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
-            "platform-tools" \
-            "build-tools;33.0.2" \
-            "platforms;android-33"
-
-      - name: Install Godot Android templates
-        run: |
-          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
-          curl -L \
-            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
-            -o /tmp/templates.tpz
-          unzip -o /tmp/templates.tpz -d /tmp/godot_templates
-          cp /tmp/godot_templates/templates/android_debug.apk \
-            ~/.local/share/godot/export_templates/4.3.stable/
-          cp /tmp/godot_templates/templates/android_release.apk \
-            ~/.local/share/godot/export_templates/4.3.stable/
-          cp /tmp/godot_templates/templates/version.txt \
-            ~/.local/share/godot/export_templates/4.3.stable/
-
-      - name: Extract project
+      - name: Extract game ZIP
         run: |
           if [ -f Ascension_Godot4_Android_Project.zip ]; then
             mkdir -p /tmp/ascension
             unzip -o Ascension_Godot4_Android_Project.zip -d /tmp/ascension
-            PROJECT_DIR=$(find /tmp/ascension -name project.godot -printf '%h\n' | head -1)
-            cp -a "$PROJECT_DIR"/. .
+            DIR=$(find /tmp/ascension -name project.godot -printf '%h\n' | head -1)
+            cp -a "$DIR"/. .
           fi
 
-      - name: Configure Android export
+      - name: Verify and install Android SDK
         run: |
-          mkdir -p ~/.android
-          keytool -genkeypair -v \
-            -keystore ~/.android/debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          export ANDROID_HOME=/usr/lib/android-sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
-          mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.tres <<EOF
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "JAVA_HOME=$JAVA_HOME" >> $GITHUB_ENV
+
+          command -v sdkmanager
+          sdkmanager --sdk_root="$ANDROID_HOME" --licenses </dev/null || true
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "build-tools;33.0.2" \
+            "platforms;android-33"
+
+          ls -la "$ANDROID_HOME/build-tools/33.0.2"
+
+      - name: Configure Godot
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<'EOF'
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
-          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
+          export/android/debug_keystore = "/root/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/force_system_user = false
+          export/android/shutdown_adb_on_exit = false
           EOF
 
       - name: Import project
@@ -90,9 +65,6 @@ jobs:
       - name: Build APK
         run: |
           mkdir -p build
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore" \
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
           godot --headless --path . --export-debug "Android" build/Ascension.apk
 
       - name: Upload APK
@@ -100,4 +72,5 @@ jobs:
         with:
           name: Ascension-Android-APK
           path: build/Ascension.apk
+          if-no-files-found: error
           
