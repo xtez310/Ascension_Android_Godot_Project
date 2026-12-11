@@ -66,6 +66,12 @@ jobs:
           ln -s /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/4.3.stable"
           cp -n /root/.config/godot/editor_settings-4*.tres "$HOME/.config/godot/" || true
           ls "$HOME/.local/share/godot/export_templates/4.3.stable/"
+
+      - name: Enable ETC2 ASTC
+        run: |
+          sed -i '/textures\/vram_compression\/import_etc2_astc/d' project.godot
+          grep -q '^\[rendering\]' project.godot || printf '\n[rendering]\n' >> project.godot
+          sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' project.godot
           
       - name: Import project
         run: godot --headless --editor --path . --quit
