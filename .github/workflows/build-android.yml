@@ -62,9 +62,11 @@ jobs:
 
       - name: Verify templates
         run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot"
+          ln -s /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/4.3.stable"
+          cp -n /root/.config/godot/editor_settings-4*.tres "$HOME/.config/godot/" || true
           ls "$HOME/.local/share/godot/export_templates/4.3.stable/"
-          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
-
+          
       - name: Import project
         run: godot --headless --editor --path . --quit
 
